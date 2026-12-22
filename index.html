@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C5 Chat</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;margin:0;height:100dvh;display:flex;flex-direction:column}
+#log{flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px}
+form{display:flex;gap:6px;padding:8px}
+input,button{font-size:16px;padding:10px}
+#name{width:6em}#msg{flex:1;min-width:0}
+#join{margin:8px}
+</style></head><body>
+<button id="join">Connect</button>
+<div id="log"></div>
+<form id="f">
+<input id="name" placeholder="Name" maxlength="12">
+<input id="msg" placeholder="Message" maxlength="80" autocomplete="off">
+<button>Send</button>
+</form>
+<script>
+const S='6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const $=id=>document.getElementById(id);
+let rx;
+function add(t){$('log').textContent+=t+'\n';$('log').scrollTop=$('log').scrollHeight;}
+$('join').onclick=async()=>{
+  if(!navigator.bluetooth){add('This browser has no Bluetooth. Use Chrome, or Bluefy on iPhone.');return;}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S]},{namePrefix:'C5'}],optionalServices:[S]});
+    dev.addEventListener('gattserverdisconnected',()=>{rx=null;add('Disconnected. Tap Connect.');});
+    const gatt=await dev.gatt.connect();
+    const svc=await gatt.getPrimaryService(S);
+    const tx=await svc.getCharacteristic(TX);
+    tx.addEventListener('characteristicvaluechanged',e=>add(new TextDecoder().decode(e.target.value)));
+    await tx.startNotifications();
+    rx=await svc.getCharacteristic(RX);
+    add('Connected.');
+  }catch(e){add('Could not connect: '+e.message);}
+};
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const m=$('msg').value.trim();
+  if(!m)return;
+  if(!rx){add('Tap Connect first.');return;}
+  try{
+    await rx.writeValue(new TextEncoder().encode(($('name').value||'anon')+': '+m));
+    $('msg').value='';
+  }catch(err){add('Not sent: '+err.message);}
+};
+</script></body></html>
